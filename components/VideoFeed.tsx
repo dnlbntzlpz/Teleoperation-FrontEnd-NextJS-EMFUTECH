@@ -4,18 +4,18 @@ import { useEffect, useRef } from 'react';
 
 export function VideoFeed() {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const ApiUrl = process.env.API_URL;
 
   useEffect(() => {
-    if (videoRef.current) {
-      // Use the Flask server's video endpoint
-      videoRef.current.src = 'http://192.168.0.143:8080/video';
+    if (videoRef.current && ApiUrl) {
+      videoRef.current.src = `${ApiUrl}/video`;
     }
-  }, []);
+  }, [ApiUrl]);
 
   return (
     <div className="relative w-full h-full">
       <img
-        src="http://192.168.0.143:8080"
+        src={ApiUrl}
         className="w-full h-full object-cover"
         alt='Live Video'
       />
