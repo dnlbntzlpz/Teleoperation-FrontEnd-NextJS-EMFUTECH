@@ -16,7 +16,7 @@ export default function TeleoperationPanel() {
   // Function to send joystick values to the endpoint
   const sendJoystickValues = async (values: { x: number; y: number }) => {
     try {
-      const response = await fetch('http://192.168.0.143:8080/mqtt/controls', {
+      const response = await fetch(`${process.env.API_URL}/mqtt/controls`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
