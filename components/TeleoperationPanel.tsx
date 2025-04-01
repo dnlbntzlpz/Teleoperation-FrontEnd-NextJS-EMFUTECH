@@ -10,7 +10,93 @@ import { useToast } from '@/hooks/use-toast';
 
 export default function TeleoperationPanel() {
   const [isUIVisible, setIsUIVisible] = useState(true);
+  const [gamepadConnected, setGamepadConnected] = useState(false);
   const { toast } = useToast();
+
+  // Function to send joystick values to the endpoint
+  const sendJoystickValues = async (values: { x: number; y: number }) => {
+    try {
+      const response = await fetch('http://localhost:8080/mqtt/controls', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(values),
+      });
+      
+      if (!response.ok) {
+        throw new Error('Failed to send joystick values');
+      }
+    } catch (error) {
+      console.error('Error sending joystick values:', error);
+      toast({
+        variant: "destructive",
+        title: "Connection Error",
+        description: "Failed to send joystick values to the server.",
+      });
+    }
+  };
+
+  // Gamepad connection handler
+  useEffect(() => {
+    const handleGamepadConnected = (e: GamepadEvent) => {
+      setGamepadConnected(true);
+      toast({
+        title: "Gamepad Connected",
+        description: "Joystick controls are now active.",
+      });
+    };
+
+    const handleGamepadDisconnected = (e: GamepadEvent) => {
+      setGamepadConnected(false);
+      toast({
+        variant: "destructive",
+        title: "Gamepad Disconnected",
+        description: "Joystick controls are inactive.",
+      });
+    };
+
+    window.addEventListener('gamepadconnected', handleGamepadConnected);
+    window.addEventListener('gamepaddisconnected', handleGamepadDisconnected);
+
+    return () => {
+      window.removeEventListener('gamepadconnected', handleGamepadConnected);
+      window.removeEventListener('gamepaddisconnected', handleGamepadDisconnected);
+    };
+  }, [toast]);
+
+  // Gamepad polling
+  useEffect(() => {
+    let animationFrameId: number;
+
+    const pollGamepad = () => {
+      const gamepads = navigator.getGamepads();
+      const gamepad = gamepads[0]; // Use the first connected gamepad
+
+      if (gamepad) {
+        // Get the left stick values (axes 0 and 1)
+        const x = gamepad.axes[0];
+        const y = gamepad.axes[1];
+
+        // Only send values if they're significant enough (to avoid noise)
+        if (Math.abs(x) > 0.1 || Math.abs(y) > 0.1) {
+          sendJoystickValues({ x, y });
+        }
+      }
+
+      animationFrameId = requestAnimationFrame(pollGamepad);
+    };
+
+    if (gamepadConnected) {
+      pollGamepad();
+    }
+
+    return () => {
+      if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+      }
+    };
+  }, [gamepadConnected]);
 
   const handleEmergencyStop = () => {
     toast({
