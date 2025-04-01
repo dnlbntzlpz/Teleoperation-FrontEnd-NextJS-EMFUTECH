@@ -16,7 +16,7 @@ export default function TeleoperationPanel() {
   // Function to send joystick values to the endpoint
   const sendJoystickValues = async (values: { x: number; y: number }) => {
     try {
-      const response = await fetch('http://localhost:8080/mqtt/controls', {
+      const response = await fetch('http://192.168.0.143:8080/mqtt/controls', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -69,21 +69,15 @@ export default function TeleoperationPanel() {
   useEffect(() => {
     let animationFrameId: number;
 
-    const pollGamepad = () => {
+    const  pollGamepad = async () => {
       const gamepads = navigator.getGamepads();
       const gamepad = gamepads[0]; // Use the first connected gamepad
-
       if (gamepad) {
         // Get the left stick values (axes 0 and 1)
         const x = gamepad.axes[0];
         const y = gamepad.axes[1];
-
-        // Only send values if they're significant enough (to avoid noise)
-        if (Math.abs(x) > 0.1 || Math.abs(y) > 0.1) {
-          sendJoystickValues({ x, y });
-        }
+        await sendJoystickValues({x,y})
       }
-
       animationFrameId = requestAnimationFrame(pollGamepad);
     };
 
