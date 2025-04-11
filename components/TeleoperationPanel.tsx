@@ -15,9 +15,9 @@ export default function TeleoperationPanel() {
   const { toast } = useToast();
 
   // Function to send joystick values to the endpoint
-  const sendJoystickValues = async (values: { x: number; y: number }) => {
+  const sendJoystickValues = async (values: { arm_direction: string; direction: string; left_pedal?: number; right_pedal?: number }) => {
     try {
-      const response = await fetch(`${process.env.API_URL}/mqtt/controls`, {
+      const response = await fetch(`http://${process.env.NEXT_PUBLIC_API_IP}/mqtt/controls`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -72,12 +72,31 @@ export default function TeleoperationPanel() {
 
     const  pollGamepad = async () => {
       const gamepads = navigator.getGamepads();
-      const gamepad = gamepads[0]; // Use the first connected gamepad
-      if (gamepad) {
+      //const gamepad = gamepads[0]; // Use the first connected gamepad
+      const joystick = gamepads.find((gamepad) => gamepad?.id === '046d-c215-Extreme 3D pro');
+      const racing_wheel = gamepads.find((gamepad) => gamepad?.id ==='046d-c266-G923 Racing Wheel for PlayStation 4 and PC');
+      
+      if (joystick || racing_wheel) {
         // Get the left stick values (axes 0 and 1)
-        const x = gamepad.axes[0];
-        const y = gamepad.axes[1];
-        await sendJoystickValues({x,y})
+        //const x = gamepad.axes[0];
+        let direction = 'stop';
+        let pedals = {
+          left: 0,
+          right: 0
+        };
+        if (racing_wheel) {
+          pedals.left = racing_wheel?.axes[1];
+          pedals.right = racing_wheel?.axes[2];
+          direction = racing_wheel?.buttons[14]?.pressed ? 'forward' : (racing_wheel?.buttons[15]?.pressed ? 'backward' : 'stop');
+        }
+        let arm_direction = 'stop';
+        if (joystick) {
+          const y = joystick.axes[1];
+          arm_direction = (y < -0.3) ? 'up' : (y > 0.3 ? 'down' : 'stop');
+        }
+        //const wheel_direction_value = (x < -0.3) ? 'forward' : (x > 0.3 ? 'backward' : 'stop');
+        //const arm_direction_value = (y < -0.3) ? 'up' : (y > 0.3 ? 'down' : 'stop');
+        await sendJoystickValues({arm_direction: arm_direction, direction: direction, left_pedal: pedals?.left, right_pedal: pedals?.right});
       }
       animationFrameId = requestAnimationFrame(pollGamepad);
     };

@@ -15,9 +15,8 @@ export function VideoFeed() {
       try {
         // Determine the correct WebSocket protocol based on the page's protocol
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsUrl = `${protocol}//192.168.10.170:8080/mqtt/imu`;
-        console.log(wsUrl)
-        
+        const wsUrl = `${protocol}//${process.env.NEXT_PUBLIC_API_IP}/mqtt/imu`;
+
         console.log('Attempting to connect to WebSocket:', wsUrl);
         const ws = new WebSocket(wsUrl);
         
@@ -77,9 +76,8 @@ export function VideoFeed() {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
 
-
         // Send the offer to the WebRTC server
-        const response = await fetch(`http://localhost:8080/webrtc/offer`, {
+        const response = await fetch(`http://${process.env.NEXT_PUBLIC_API_IP}/webrtc/offer`, {
           method: "POST",
           body: JSON.stringify(pc.localDescription),
           headers: {
@@ -109,7 +107,7 @@ export function VideoFeed() {
     // Alternative HTTP polling approach
     const fetchIMUData = async () => {
       try {
-        const response = await fetch('http://localhost:8080/mqtt/imu');
+        const response = await fetch(`http://${process.env.NEXT_PUBLIC_API_IP}/mqtt/imu`);
         if (response.ok) {
           const data = await response.json();
           console.log('IMU data (HTTP):', data);
