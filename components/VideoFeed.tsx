@@ -1,14 +1,57 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useConnection } from '@/context/ConnectionContext';
 
 export function VideoFeed() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
+  const websocketRef = useRef<WebSocket | null>(null);
   const { isConnecting, setIsConnecting, hasVideo, setHasVideo } = useConnection();
 
   useEffect(() => {
+    // Connect to IMU WebSocket
+    const connectToIMU = () => {
+      try {
+        // Determine the correct WebSocket protocol based on the page's protocol
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = `${protocol}//192.168.10.170:8080/mqtt/imu`;
+        console.log(wsUrl)
+        
+        console.log('Attempting to connect to WebSocket:', wsUrl);
+        const ws = new WebSocket(wsUrl);
+        
+        ws.onopen = () => {
+          console.log('IMU WebSocket connection established');
+        };
+        
+        ws.onmessage = (event) => {
+          const imuData = JSON.parse(event.data);
+          console.log('IMU data received:', imuData);
+        };
+        
+        ws.onerror = (error) => {
+          console.error('IMU WebSocket error:', error);
+        };
+        
+        ws.onclose = (event) => {
+          console.log('IMU WebSocket connection closed', event.code, event.reason);
+          
+          // Attempt to reconnect after a delay if connection was closed unexpectedly
+          if (event.code !== 1000) {
+            console.log('Attempting to reconnect in 3 seconds...');
+            setTimeout(connectToIMU, 3000);
+          }
+        };
+        
+        websocketRef.current = ws;
+      } catch (error) {
+        console.error('Failed to create WebSocket connection:', error);
+      }
+    };
+    
+    connectToIMU();
+    
     const start = async () => {
       try {
         setIsConnecting(true);
@@ -33,7 +76,7 @@ export function VideoFeed() {
         // Create and set local description
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
-        console.log('Local description:', pc.localDescription);
+
 
         // Send the offer to the WebRTC server
         const response = await fetch(`http://localhost:8080/webrtc/offer`, {
@@ -49,7 +92,6 @@ export function VideoFeed() {
         }
 
         const answer = await response.json();
-        console.log('Remote answer:', answer);
         
         // Set the remote description
         await pc.setRemoteDescription(answer);
@@ -64,8 +106,30 @@ export function VideoFeed() {
 
     start();
 
+    // Alternative HTTP polling approach
+    const fetchIMUData = async () => {
+      try {
+        const response = await fetch('http://localhost:8080/mqtt/imu');
+        if (response.ok) {
+          const data = await response.json();
+          console.log('IMU data (HTTP):', data);
+        }
+      } catch (error) {
+        console.error('Error fetching IMU data:', error);
+      }
+    };
+
+    // Poll every second
+    const intervalId = setInterval(fetchIMUData, 1000);
+
     // Cleanup function
     return () => {
+      clearInterval(intervalId);
+      // Close WebSocket connection when component unmounts
+      if (websocketRef.current) {
+        websocketRef.current.close();
+      }
+      
       if (peerConnectionRef.current) {
         peerConnectionRef.current.close();
         setHasVideo(false);
