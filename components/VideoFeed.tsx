@@ -2,50 +2,51 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useConnection } from '@/context/ConnectionContext';
+import { io, Socket } from 'socket.io-client';
 
 export function VideoFeed() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
-  const websocketRef = useRef<WebSocket | null>(null);
+  const socketRef = useRef<Socket | null>(null);
   const { isConnecting, setIsConnecting, hasVideo, setHasVideo } = useConnection();
 
   useEffect(() => {
-    // Connect to IMU WebSocket
+    // Connect to IMU Socket.IO
     const connectToIMU = () => {
       try {
-        // Determine the correct WebSocket protocol based on the page's protocol
-        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsUrl = `${protocol}//${process.env.NEXT_PUBLIC_API_IP}/mqtt/imu`;
+        const socketUrl = `http://${process.env.NEXT_PUBLIC_API_IP}/imu`;
 
-        console.log('Attempting to connect to WebSocket:', wsUrl);
-        const ws = new WebSocket(wsUrl);
+        console.log('Attempting to connect to Socket.IO:', socketUrl);
+        const socket = io(socketUrl, {
+          path: '/socket.io',
+          reconnection: true,
+          reconnectionDelay: 3000,
+          reconnectionAttempts: Infinity
+        });
         
-        ws.onopen = () => {
-          console.log('IMU WebSocket connection established');
-        };
+        socket.on('connect', () => {
+          console.log('IMU Socket.IO connection established');
+        });
         
-        ws.onmessage = (event) => {
-          const imuData = JSON.parse(event.data);
-          console.log('IMU data received:', imuData);
-        };
-        
-        ws.onerror = (error) => {
-          console.error('IMU WebSocket error:', error);
-        };
-        
-        ws.onclose = (event) => {
-          console.log('IMU WebSocket connection closed', event.code, event.reason);
-          
-          // Attempt to reconnect after a delay if connection was closed unexpectedly
-          if (event.code !== 1000) {
-            console.log('Attempting to reconnect in 3 seconds...');
-            setTimeout(connectToIMU, 3000);
+        socket.on('imu_data', (data) => {
+          try {
+            console.log('IMU data received:', data);
+          } catch (error) {
+            console.error('Error handling IMU data:', error);
           }
-        };
+        });
         
-        websocketRef.current = ws;
+        socket.on('connect_error', (error) => {
+          console.error('IMU Socket.IO connection error:', error);
+        });
+        
+        socket.on('disconnect', (reason) => {
+          console.log('IMU Socket.IO disconnected:', reason);
+        });
+        
+        socketRef.current = socket;
       } catch (error) {
-        console.error('Failed to create WebSocket connection:', error);
+        console.error('Failed to create Socket.IO connection:', error);
       }
     };
     
@@ -105,27 +106,26 @@ export function VideoFeed() {
     start();
 
     // Alternative HTTP polling approach
-    const fetchIMUData = async () => {
-      try {
-        const response = await fetch(`http://${process.env.NEXT_PUBLIC_API_IP}/mqtt/imu`);
-        if (response.ok) {
-          const data = await response.json();
-          console.log('IMU data (HTTP):', data);
-        }
-      } catch (error) {
-        console.error('Error fetching IMU data:', error);
-      }
-    };
+    // const fetchIMUData = async () => {
+    //   try {
+    //     const response = await fetch(`http://${process.env.NEXT_PUBLIC_API_IP}/imu/read`);
+    //     if (response.ok) {
+    //       const data = await response.json();
+    //       console.log('IMU data (HTTP):', data);
+    //     }
+    //   } catch (error) {
+    //     console.error('Error fetching IMU data:', error);
+    //   }
+    // };
 
     // Poll every second
-    const intervalId = setInterval(fetchIMUData, 1000);
+    // const intervalId = setInterval(fetchIMUData, 1000);
 
     // Cleanup function
     return () => {
-      clearInterval(intervalId);
-      // Close WebSocket connection when component unmounts
-      if (websocketRef.current) {
-        websocketRef.current.close();
+      // clearInterval(intervalId);
+      if (socketRef.current) {
+        socketRef.current.disconnect();
       }
       
       if (peerConnectionRef.current) {
