@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRaspberryPi } from '@/context/RaspberryPiContext';
 import { useConnection } from '@/context/ConnectionContext';
 import { io, Socket } from 'socket.io-client';
 
@@ -9,6 +10,8 @@ export function VideoFeed() {
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
   const socketRef = useRef<Socket | null>(null);
   const { isConnecting, setIsConnecting, hasVideo, setHasVideo } = useConnection();
+
+  const { piIP } = useRaspberryPi();
 
   useEffect(() => {
     // Connect to IMU Socket.IO
@@ -77,10 +80,11 @@ export function VideoFeed() {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
 
+        console.log(piIP);
         // Send the offer to the WebRTC server
         const response = await fetch(`http://${process.env.NEXT_PUBLIC_API_IP}/webrtc/offer`, {
           method: "POST",
-          body: JSON.stringify(pc.localDescription),
+          body: JSON.stringify({...offer, raspberry_ip: piIP}),
           headers: {
             "Content-Type": "application/json"
           }
