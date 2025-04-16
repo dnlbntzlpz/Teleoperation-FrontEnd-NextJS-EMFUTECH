@@ -80,7 +80,7 @@ export function VideoFeed() {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
 
-        console.log(piIP);
+
         // Send the offer to the WebRTC server
         const response = await fetch(`http://${process.env.NEXT_PUBLIC_API_IP}/webrtc/offer`, {
           method: "POST",

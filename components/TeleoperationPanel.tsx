@@ -67,7 +67,6 @@ export default function TeleoperationPanel() {
     rotation?: string;
   }) => {
     try {
-      console.log("Entré");
       const response = await fetch(`http://${process.env.NEXT_PUBLIC_API_IP}/controlls/send`, {
         method: 'POST',
         headers: {
