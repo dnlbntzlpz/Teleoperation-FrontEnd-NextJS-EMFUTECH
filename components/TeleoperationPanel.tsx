@@ -56,6 +56,7 @@ export default function TeleoperationPanel() {
 
   // Function to send joystick values to the endpoint
   const sendJoystickValues = async (values: { 
+    vehicle: string;
     direction: string; 
     arm_direction?: string; 
     left_pedal?: number; 
@@ -63,7 +64,7 @@ export default function TeleoperationPanel() {
     arm_axis_1?: string; 
     arm_axis_2?: string; 
     arm_axis_3?: string; 
-    rotation?: string; 
+    rotation?: string;
   }) => {
     try {
       console.log("Entré");
@@ -167,6 +168,7 @@ export default function TeleoperationPanel() {
             arm_direction = (y < -0.3) ? 'up' : (y > 0.3 ? 'down' : 'stop');
           }
           values = {
+            vehicle: 'bulldozer',
             arm_direction, 
             direction, 
             left_pedal: pedals?.left, 
@@ -175,6 +177,7 @@ export default function TeleoperationPanel() {
         }
         else if (piName === 'Excavator') {
           values = {
+            vehicle: 'excavator',
             arm_axis_1,
             arm_axis_2,
             arm_axis_3,
@@ -186,7 +189,7 @@ export default function TeleoperationPanel() {
         }
 
         // Only send if values have changed
-        if (JSON.stringify(values) !== JSON.stringify(lastSentValues)) {
+        if (values && JSON.stringify(values) !== JSON.stringify(lastSentValues)) {
           await sendJoystickValues(values);
           lastSentValues = values;
         }
@@ -249,7 +252,7 @@ export default function TeleoperationPanel() {
     <div className="relative h-screen bg-background text-foreground overflow-hidden">
       {/* Main Video Feed with HUD Overlay */}
       <div className="absolute inset-0">
-        <VideoFeed />
+        <VideoFeed key={piIP}/>
       </div>
 
       <div className='grid absolute top-4 right-4 gap-y-4'>
