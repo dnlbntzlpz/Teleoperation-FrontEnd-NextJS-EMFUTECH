@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
+import { 
   Dialog,
   DialogContent,
   DialogDescription,
@@ -52,7 +52,9 @@ export default function TeleoperationPanel() {
   const { toast } = useToast();
   const [selectedPi, setSelectedPi] = useState<string>(PI_CONFIG[0].id);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const { piName, piIP, setPiName, setPiIP } = useRaspberryPi();
+  const { setPiName, setPiIP } = useRaspberryPi();
+  const [raspberryPiName, setRaspberryPiName] = useState<string | null>("bulldozer");
+  const [raspberryPiIP, setRaspberryPiIP] = useState<string | null>("192.168.179.22");
   const [currentVelocity, setCurrentVelocity] = useState(0);
 
   // Function to send joystick values to the endpoint
@@ -73,7 +75,7 @@ export default function TeleoperationPanel() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ values: { ...values, raspberry_ip: piIP } }),
+        body: JSON.stringify({ values: { ...values, raspberry_ip: raspberryPiIP } }),
       });
       
       if (!response.ok) {
@@ -120,92 +122,122 @@ export default function TeleoperationPanel() {
   // Gamepad polling
   useEffect(() => {
     let animationFrameId: number;
+    let isPolling = true; // Add flag to control polling
 
     const pollGamepad = async () => {
+      // Only continue if we're still meant to be polling
+      if (!isPolling || !raspberryPiIP || !raspberryPiName) {
+        return;
+      }
+
       const gamepads = navigator.getGamepads();
-      const joystick_left = gamepads.find((gamepad) => gamepad?.id === '046d-c215-Extreme 3D pro');
-      const joystick_right = gamepads.find((gamepad) => gamepad?.id === '11ff-0837-PXN-2113 Pro');
-      const racing_wheel = gamepads.find((gamepad) => gamepad?.id ==='046d-c266-G923 Racing Wheel for PlayStation 4 and PC');
-
-      if (joystick_left || joystick_right || racing_wheel) {
-        let direction = 'stop';
-        let pedals = {
-          left: 0,
-          right: 0
-        };
-        if (racing_wheel) {
-          pedals.left = racing_wheel?.axes[1];
-          pedals.right = racing_wheel?.axes[2];
-          direction = racing_wheel?.buttons[14]?.pressed ? 'forward' : (racing_wheel?.buttons[15]?.pressed ? 'backward' : 'stop');
-        }
-
-        let arm_axis_1 = "stop";
-        let arm_axis_2 = "stop";
-        let arm_axis_3 = "stop";
-        let rotation = "stop";
-
-        if (joystick_left) {
-          const x = joystick_left.axes[0];
-          const y = joystick_left.axes[1];
-          arm_axis_2 = (y < -0.3) ? 'up' : (y > 0.3 ? 'down' : 'stop');
-          rotation = (x < -0.3) ? 'left' : (x > 0.3 ? 'right' : 'stop');
-        }
-
-        if (joystick_right) {
-          const x = joystick_right.axes[0];
-          const y = joystick_right.axes[1];
-          arm_axis_1 = (y < -0.3) ? 'up' : (y > 0.3 ? 'down' : 'stop');
-          arm_axis_3 = (x < -0.3) ? 'up' : (x > 0.3 ? 'down' : 'stop');
-        }
-
-        // Calculate velocity for each wheel based on pedals
-        const maxSpeed = 5; // Maximum speed in m/s (adjust as needed)
-        const leftWheelValue = Math.abs((pedals.left < 0) ? pedals.left : 0);
-        const rightWheelValue = Math.abs((pedals.right < 0) ? pedals.right : 0);
-
-        // Calculate average velocity for display
-        let calculatedVelocity = Math.round(((leftWheelValue + rightWheelValue) / 2 * maxSpeed) * 100) / 100;
-
-        // If direction is backward, make velocity negative
-        if (direction === 'backward') {
-          calculatedVelocity *= -1;
-        } else if (direction === 'stop') {
-          calculatedVelocity = 0;
-        }
+      // Only get the relevant controllers based on the selected machine
+      if (raspberryPiName === 'bulldozer') {
+        const racing_wheel = gamepads.find((gamepad) => gamepad?.id ==='046d-c266-G923 Racing Wheel for PlayStation 4 and PC');
+        const joystick_left = gamepads.find((gamepad) => gamepad?.id === '046d-c215-Extreme 3D pro');
         
-        setCurrentVelocity(calculatedVelocity);
+        if (racing_wheel || joystick_left) {
+          let direction = 'stop';
+          let pedals = {
+            left: 0,
+            right: 0
+          };
+          if (racing_wheel) {
+            pedals.left = racing_wheel?.axes[1];
+            pedals.right = racing_wheel?.axes[2];
+            direction = racing_wheel?.buttons[14]?.pressed ? 'forward' : (racing_wheel?.buttons[15]?.pressed ? 'backward' : 'stop');
+          }
 
-        // Create the values object based on the machine type
-        let values;
-        if (piName === 'bulldozer') {
           let arm_direction = 'stop';
           if (joystick_left) {
             const y = joystick_left.axes[1];
             arm_direction = (y < -0.3) ? 'up' : (y > 0.3 ? 'down' : 'stop');
           }
-          values = {
-            vehicle: 'bulldozer',
-            arm_direction, 
-            direction, 
-            left_pedal: pedals?.left, 
-            right_pedal: pedals?.right
-          };
+
+          // Calculate velocity
+          const maxSpeed = 5;
+          const leftWheelValue = Math.abs((pedals.left < 0) ? pedals.left : 0);
+          const rightWheelValue = Math.abs((pedals.right < 0) ? pedals.right : 0);
+          let calculatedVelocity = Math.round(((leftWheelValue + rightWheelValue) / 2 * maxSpeed) * 100) / 100;
+          if (direction === 'backward') {
+            calculatedVelocity *= -1;
+          } else if (direction === 'stop') {
+            calculatedVelocity = 0;
+          }
+          setCurrentVelocity(calculatedVelocity);
+
+          // Only send if we still have the same IP we started with
+          if (isPolling && raspberryPiIP) {
+            await sendJoystickValues({
+              vehicle: 'bulldozer',
+              arm_direction, 
+              direction, 
+              left_pedal: pedals?.left, 
+              right_pedal: pedals?.right
+            });
+          }
         }
-        else if (piName === 'excavator') {
-          values = {
-            vehicle: 'excavator',
-            arm_axis_1,
-            arm_axis_2,
-            arm_axis_3,
-            rotation,
-            direction,
-            left_pedal: pedals?.left,
-            right_pedal: pedals?.right
+      } else if (raspberryPiName === 'excavator') {
+        const racing_wheel = gamepads.find((gamepad) => gamepad?.id ==='046d-c266-G923 Racing Wheel for PlayStation 4 and PC');
+        const joystick_left = gamepads.find((gamepad) => gamepad?.id === '046d-c215-Extreme 3D pro');
+        const joystick_right = gamepads.find((gamepad) => gamepad?.id === '11ff-0837-PXN-2113 Pro');
+
+        if (racing_wheel || joystick_left || joystick_right) {
+          let direction = 'stop';
+          let pedals = {
+            left: 0,
+            right: 0
           };
-        }
-        console.log(piName, values?.vehicle);
-        if (values && values?.vehicle == piName) {
-          await sendJoystickValues(values);
+          if (racing_wheel) {
+            pedals.left = racing_wheel?.axes[1];
+            pedals.right = racing_wheel?.axes[2];
+            direction = racing_wheel?.buttons[14]?.pressed ? 'forward' : (racing_wheel?.buttons[15]?.pressed ? 'backward' : 'stop');
+          }
+
+          let arm_axis_1 = "stop";
+          let arm_axis_2 = "stop";
+          let arm_axis_3 = "stop";
+          let rotation = "stop";
+
+          if (joystick_left) {
+            const x = joystick_left.axes[0];
+            const y = joystick_left.axes[1];
+            arm_axis_2 = (y < -0.3) ? 'up' : (y > 0.3 ? 'down' : 'stop');
+            rotation = (x < -0.3) ? 'left' : (x > 0.3 ? 'right' : 'stop');
+          }
+
+          if (joystick_right) {
+            const x = joystick_right.axes[0];
+            const y = joystick_right.axes[1];
+            arm_axis_1 = (y < -0.3) ? 'up' : (y > 0.3 ? 'down' : 'stop');
+            arm_axis_3 = (x < -0.3) ? 'up' : (x > 0.3 ? 'down' : 'stop');
+          }
+
+          // Calculate velocity
+          const maxSpeed = 5;
+          const leftWheelValue = Math.abs((pedals.left < 0) ? pedals.left : 0);
+          const rightWheelValue = Math.abs((pedals.right < 0) ? pedals.right : 0);
+          let calculatedVelocity = Math.round(((leftWheelValue + rightWheelValue) / 2 * maxSpeed) * 100) / 100;
+          if (direction === 'backward') {
+            calculatedVelocity *= -1;
+          } else if (direction === 'stop') {
+            calculatedVelocity = 0;
+          }
+          setCurrentVelocity(calculatedVelocity);
+
+          // Only send if we still have the same IP we started with
+          if (isPolling && raspberryPiIP) {
+            await sendJoystickValues({
+              vehicle: 'excavator',
+              arm_axis_1,
+              arm_axis_2,
+              arm_axis_3,
+              rotation,
+              direction,
+              left_pedal: pedals?.left,
+              right_pedal: pedals?.right
+            });
+          }
         }
       }
       animationFrameId = requestAnimationFrame(pollGamepad);
@@ -216,11 +248,12 @@ export default function TeleoperationPanel() {
     }
 
     return () => {
+      isPolling = false; // Stop polling when effect is cleaned up
       if (animationFrameId) {
         cancelAnimationFrame(animationFrameId);
       }
     };
-  }, [gamepadConnected, piName, piIP, toast]);
+  }, [gamepadConnected, raspberryPiName, raspberryPiIP]); // Add raspberryPiIP to dependencies
 
   const handleEmergencyStop = () => {
     toast({
@@ -237,22 +270,23 @@ export default function TeleoperationPanel() {
 
   const handleConfirmSelection = async () => {
     try {
-      // First, disconnect from current device if there is one
-      if (piIP) {
-        await fetch(`http://${process.env.NEXT_PUBLIC_API_IP}/controlls/close`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ raspberry_ip: piIP }),
-        });
-      }
-
       const selectedPiConfig = PI_CONFIG.find(pi => pi.id === selectedPi);
 
       if (selectedPiConfig) {
-        setPiName(selectedPiConfig.name);
+        // Reset all control states to default
+        setCurrentVelocity(0);
+        // Cancel the current animation frame before changing the machine
+        if (gamepadConnected) {
+          setGamepadConnected(false);
+          setTimeout(() => setGamepadConnected(true), 100);
+        }
+        setRaspberryPiIP(null);
+        setRaspberryPiName(null);
+        setRaspberryPiName(selectedPiConfig.name);
+        setRaspberryPiIP(selectedPiConfig.ip);
+
         setPiIP(selectedPiConfig.ip);
+        setPiName(selectedPiConfig.name);
         
         toast({
           title: "Success",
@@ -274,7 +308,7 @@ export default function TeleoperationPanel() {
     <div className="relative h-screen bg-background text-foreground overflow-hidden">
       {/* Main Video Feed with HUD Overlay */}
       <div className="absolute inset-0">
-        <VideoFeed key={piIP}/>
+        <VideoFeed key={raspberryPiIP}/>
       </div>
 
       <div className='grid absolute top-4 right-4 gap-y-4'>

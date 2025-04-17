@@ -12,7 +12,7 @@ interface RaspberryPiContextType {
 const RaspberryPiContext = createContext<RaspberryPiContextType | undefined>(undefined);
 
 export function RaspberryPiProvider({ children }: { children: ReactNode }) {
-    const [piName, setPiName] = useState('Bulldozer');
+    const [piName, setPiName] = useState('bulldozer');
     const [piIP, setPiIP] = useState('192.168.179.22');
 
     return (
