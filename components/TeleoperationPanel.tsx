@@ -36,12 +36,12 @@ interface PiConfig {
 const PI_CONFIG: PiConfig[] = [
   {
     id: 'bulldozer',
-    name: 'Bulldozer',
+    name: 'bulldozer',
     ip: '192.168.179.22',
   },
   {
     id: 'excavator',
-    name: 'Excavator',
+    name: 'excavator',
     ip: '192.168.179.21',
   },
 ];
@@ -53,6 +53,7 @@ export default function TeleoperationPanel() {
   const [selectedPi, setSelectedPi] = useState<string>(PI_CONFIG[0].id);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const { piName, piIP, setPiName, setPiIP } = useRaspberryPi();
+  const [currentVelocity, setCurrentVelocity] = useState(0);
 
   // Function to send joystick values to the endpoint
   const sendJoystickValues = async (values: { 
@@ -119,7 +120,6 @@ export default function TeleoperationPanel() {
   // Gamepad polling
   useEffect(() => {
     let animationFrameId: number;
-    let lastSentValues: any = null; // Add this to track last sent values
 
     const pollGamepad = async () => {
       const gamepads = navigator.getGamepads();
@@ -155,12 +155,29 @@ export default function TeleoperationPanel() {
           const x = joystick_right.axes[0];
           const y = joystick_right.axes[1];
           arm_axis_1 = (y < -0.3) ? 'up' : (y > 0.3 ? 'down' : 'stop');
-          arm_axis_3 = (x < -0.3) ? 'left' : (x > 0.3 ? 'right' : 'stop');
+          arm_axis_3 = (x < -0.3) ? 'up' : (x > 0.3 ? 'down' : 'stop');
         }
+
+        // Calculate velocity for each wheel based on pedals
+        const maxSpeed = 5; // Maximum speed in m/s (adjust as needed)
+        const leftWheelValue = Math.abs((pedals.left < 0) ? pedals.left : 0);
+        const rightWheelValue = Math.abs((pedals.right < 0) ? pedals.right : 0);
+
+        // Calculate average velocity for display
+        let calculatedVelocity = Math.round(((leftWheelValue + rightWheelValue) / 2 * maxSpeed) * 100) / 100;
+
+        // If direction is backward, make velocity negative
+        if (direction === 'backward') {
+          calculatedVelocity *= -1;
+        } else if (direction === 'stop') {
+          calculatedVelocity = 0;
+        }
+        
+        setCurrentVelocity(calculatedVelocity);
 
         // Create the values object based on the machine type
         let values;
-        if (piName === 'Bulldozer') {
+        if (piName === 'bulldozer') {
           let arm_direction = 'stop';
           if (joystick_left) {
             const y = joystick_left.axes[1];
@@ -174,7 +191,7 @@ export default function TeleoperationPanel() {
             right_pedal: pedals?.right
           };
         }
-        else if (piName === 'Excavator') {
+        else if (piName === 'excavator') {
           values = {
             vehicle: 'excavator',
             arm_axis_1,
@@ -186,18 +203,15 @@ export default function TeleoperationPanel() {
             right_pedal: pedals?.right
           };
         }
-
-        // Only send if values have changed
-        if (values && JSON.stringify(values) !== JSON.stringify(lastSentValues)) {
+        console.log(piName, values?.vehicle);
+        if (values && values?.vehicle == piName) {
           await sendJoystickValues(values);
-          lastSentValues = values;
         }
       }
       animationFrameId = requestAnimationFrame(pollGamepad);
     };
 
     if (gamepadConnected) {
-      lastSentValues = null; // Reset last sent values when gamepad connects
       pollGamepad();
     }
 
@@ -205,7 +219,6 @@ export default function TeleoperationPanel() {
       if (animationFrameId) {
         cancelAnimationFrame(animationFrameId);
       }
-      lastSentValues = null; // Clean up when unmounting
     };
   }, [gamepadConnected, piName, piIP, toast]);
 
@@ -224,13 +237,23 @@ export default function TeleoperationPanel() {
 
   const handleConfirmSelection = async () => {
     try {
-      console.log(selectedPi);
+      // First, disconnect from current device if there is one
+      if (piIP) {
+        await fetch(`http://${process.env.NEXT_PUBLIC_API_IP}/controlls/close`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ raspberry_ip: piIP }),
+        });
+      }
+
       const selectedPiConfig = PI_CONFIG.find(pi => pi.id === selectedPi);
-      console.log(selectedPiConfig);
+
       if (selectedPiConfig) {
         setPiName(selectedPiConfig.name);
         setPiIP(selectedPiConfig.ip);
-        console.log("Cambiando");
+        
         toast({
           title: "Success",
           description: `Successfully connected to ${selectedPiConfig.name}`,
@@ -292,7 +315,7 @@ export default function TeleoperationPanel() {
         {/* Side Panel */}
         {isUIVisible && (
           <div className="grid gap-y-4">
-            <StatusPanel />
+            <StatusPanel velocity={Math.round(currentVelocity * 100) / 100} />
             {/* <CommandFeedback /> */}
           </div>
         )}

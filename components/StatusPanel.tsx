@@ -15,7 +15,11 @@ interface LatencyResponse {
   message?: string;
 }
 
-export function StatusPanel() {
+interface StatusPanelProps {
+  velocity: number;
+}
+
+export function StatusPanel({ velocity }: StatusPanelProps) {
   const { hasVideo, isConnecting } = useConnection();
   const { piIP } = useRaspberryPi();
   const [latency, setLatency] = useState<number | null>(null);
@@ -77,7 +81,7 @@ export function StatusPanel() {
         {/* Connection Status Connected/Disconnected */}
         <div className="flex items-center justify-between">
           <span>Connection Status</span>
-          {isConnecting ? (
+          {(isConnecting && !!latency) ? (
             <Badge variant="default" className="bg-yellow-500">
               <Wifi className="w-4 h-4 mr-1 animate-pulse" />
               Connecting
@@ -121,7 +125,7 @@ export function StatusPanel() {
         {/* Velocity */}
         <div className='flex items-center justify-between'>
           <span>Velocity</span>
-          <Badge variant="default" className="bg-green-500">2.5 m/s</Badge>
+          <Badge variant="default" className="bg-green-500">{velocity} m/s</Badge>
         </div>
       </div>
     </Card>

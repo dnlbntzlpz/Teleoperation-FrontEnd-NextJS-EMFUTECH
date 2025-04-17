@@ -14,6 +14,8 @@ export function VideoFeed() {
   const { piIP } = useRaspberryPi();
 
   useEffect(() => {
+    let isCurrentConnection = true; // Add flag to track current connection
+
     // Connect to IMU Socket.IO
     const connectToIMU = () => {
       try {
@@ -57,17 +59,28 @@ export function VideoFeed() {
     
     const start = async () => {
       try {
+        // Clean up any existing connection before starting a new one
+        if (peerConnectionRef.current) {
+          peerConnectionRef.current.close();
+          peerConnectionRef.current = null;
+        }
+        
         setIsConnecting(true);
         
         // Create a new RTCPeerConnection
         const pc = new RTCPeerConnection();
 
-        // Store the peer connection in the ref
+        // Only proceed if this is still the current connection
+        if (!isCurrentConnection) {
+          pc.close();
+          return;
+        }
+
         peerConnectionRef.current = pc;
 
-        // Display incoming stream
         pc.ontrack = (event) => {
-          if (videoRef.current && videoRef.current.srcObject !== event.streams[0]) {
+          // Only update video if this is still the current connection
+          if (isCurrentConnection && videoRef.current && videoRef.current.srcObject !== event.streams[0]) {
             videoRef.current.srcObject = event.streams[0];
             setHasVideo(true);
           }
@@ -80,7 +93,6 @@ export function VideoFeed() {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
 
-
         // Send the offer to the WebRTC server
         const response = await fetch(`http://${process.env.NEXT_PUBLIC_API_IP}/webrtc/offer`, {
           method: "POST",
@@ -90,20 +102,34 @@ export function VideoFeed() {
           }
         });
 
+        // Only proceed if this is still the current connection
+        if (!isCurrentConnection) {
+          pc.close();
+          return;
+        }
+
         if (!response.ok) {
           throw new Error('Failed to establish WebRTC connection');
         }
 
         const answer = await response.json();
         
-        // Set the remote description
-        await pc.setRemoteDescription(answer);
+        // Only set remote description if this is still the current connection
+        if (isCurrentConnection) {
+          await pc.setRemoteDescription(answer);
+        }
 
       } catch (error) {
         console.error('Error setting up WebRTC:', error);
-        setHasVideo(false);
+        // Only update state if this is still the current connection
+        if (isCurrentConnection) {
+          setHasVideo(false);
+        }
       } finally {
-        setIsConnecting(false);
+        // Only update state if this is still the current connection
+        if (isCurrentConnection) {
+          setIsConnecting(false);
+        }
       }
     };
 
@@ -125,19 +151,19 @@ export function VideoFeed() {
     // Poll every second
     // const intervalId = setInterval(fetchIMUData, 1000);
 
-    // Cleanup function
     return () => {
-      // clearInterval(intervalId);
+      isCurrentConnection = false; // Mark this connection as obsolete
       if (socketRef.current) {
         socketRef.current.disconnect();
       }
       
       if (peerConnectionRef.current) {
         peerConnectionRef.current.close();
+        peerConnectionRef.current = null;
         setHasVideo(false);
       }
     };
-  }, [setIsConnecting, setHasVideo]);
+  }, [setIsConnecting, setHasVideo, piIP]); // Add piIP to dependency array
 
   return (
     <div className="relative w-full h-full">
