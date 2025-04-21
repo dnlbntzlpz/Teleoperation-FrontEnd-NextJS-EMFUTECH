@@ -1,13 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { VideoFeed } from '@/components/VideoFeed';
 import { StatusPanel } from '@/components/StatusPanel';
 // import { CommandFeedback } from '@/components/CommandFeedback';
-import { AlertCircle, Eye, EyeOff, Circle, Square } from 'lucide-react';
+import { Eye, EyeOff, Circle, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { ConnectionProvider } from '@/context/ConnectionContext';
 import {
   Select,
   SelectContent,
@@ -24,6 +23,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import { useRaspberryPi } from '@/context/RaspberryPiContext';
+import { io, Socket } from 'socket.io-client';
 
 // Define an interface for the Pi object
 interface PiConfig {
@@ -46,6 +46,16 @@ const PI_CONFIG: PiConfig[] = [
   },
 ];
 
+interface Command {
+  arm_axis_1: string;
+  arm_axis_2: string;
+  arm_axis_3: string;
+  rotation: string;
+  direction: string;
+  left_pedal: number;
+  right_pedal: number;
+}
+
 export default function TeleoperationPanel() {
   const [isUIVisible, setIsUIVisible] = useState(true);
   const [gamepadConnected, setGamepadConnected] = useState(false);
@@ -58,6 +68,20 @@ export default function TeleoperationPanel() {
   const [currentVelocity, setCurrentVelocity] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
   const [isRecordModalOpen, setIsRecordModalOpen] = useState(false);
+  const [commandData, setCommandData] = useState<Command>({
+    arm_axis_1: 'stop',
+    arm_axis_2: 'stop',
+    arm_axis_3: 'stop',
+    rotation: 'stop',
+    direction: 'stop',
+    left_pedal: 0,
+    right_pedal: 0
+  });
+  const [selectedStage, setSelectedStage] = useState<string>("1");
+  const socketRef = useRef<Socket | null>(null);
+  const isStationaryRef = useRef(true);
+
+  
 
   // Function to send joystick values to the endpoint
   const sendJoystickValues = async (values: { 
@@ -92,6 +116,45 @@ export default function TeleoperationPanel() {
       });
     }
   };
+
+  const sendRecordingData = async (data: {
+    stage: number;
+    imu_data: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    control_data: {
+      arm_axis_1: string;
+      arm_axis_2: string;
+      arm_axis_3: string;
+      rotation: string;
+      direction: string;
+      left_pedal: number;
+      right_pedal: number;
+    };
+  }) => {
+    try {
+      const response = await fetch(`http://${process.env.NEXT_PUBLIC_API_IP}/database/store_info`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          stage: selectedStage,
+          imu_data: data.imu_data,
+          control_data: data.control_data,
+        }),
+      });
+    } catch (error) {
+      console.error('Error sending recording data:', error);
+      toast({
+        variant: "destructive",
+        title: "Connection Error",
+        description: "Failed to send recording data to the server.",
+      });
+    }
+  }
 
   // Gamepad connection handler
   useEffect(() => {
@@ -227,18 +290,31 @@ export default function TeleoperationPanel() {
           }
           setCurrentVelocity(calculatedVelocity);
 
+          // Calculate if the vehicle is stationary
+          const isStationaryValue = 
+            arm_axis_1 === 'stop' &&
+            arm_axis_2 === 'stop' &&
+            arm_axis_3 === 'stop' &&
+            rotation === 'stop' &&
+            (direction === 'stop' || (pedals?.left === 1 || pedals?.left === 0)) &&
+            (direction === 'stop' || (pedals?.right === 1 || pedals?.right === 0));
+          
+          isStationaryRef.current = isStationaryValue;
+
+          const command_data = {
+            arm_axis_1,
+            arm_axis_2,
+            arm_axis_3,
+            rotation,
+            direction,
+            left_pedal: pedals?.left,
+            right_pedal: pedals?.right
+          };
+
+          setCommandData(command_data);
           // Only send if we still have the same IP we started with
           if (isPolling && raspberryPiIP) {
-            await sendJoystickValues({
-              vehicle: 'excavator',
-              arm_axis_1,
-              arm_axis_2,
-              arm_axis_3,
-              rotation,
-              direction,
-              left_pedal: pedals?.left,
-              right_pedal: pedals?.right
-            });
+            await sendJoystickValues({...command_data, vehicle: 'excavator'});
           }
         }
       }
@@ -256,6 +332,77 @@ export default function TeleoperationPanel() {
       }
     };
   }, [gamepadConnected, raspberryPiName, raspberryPiIP]); // Add raspberryPiIP to dependencies
+
+  // Add new useEffect for IMU connection
+  useEffect(() => {
+    const connectToIMU = () => {
+      try {
+        const socketUrl = `http://${process.env.NEXT_PUBLIC_API_IP}/imu`;
+        
+        console.log('Attempting to connect to Socket.IO:', socketUrl, raspberryPiIP);
+        const socket = io(socketUrl, {
+          path: '/socket.io',
+          query: { raspberry_ip: raspberryPiIP },
+          reconnection: true,
+          reconnectionDelay: 3000,
+          reconnectionAttempts: Infinity
+        });
+        
+        socket.on('connect', () => {
+          console.log('IMU Socket.IO connection established');
+        });
+        
+        socket.on('imu_data', async (data) => {
+          try {
+            console.log(data);
+            // console.log('IMU data received:', data);
+            if (isRecording && !!commandData) {
+              console.log(isStationaryRef.current);
+              if (!isStationaryRef.current) {
+                console.log("Recording data");
+                // Only record data when there is movement
+                await sendRecordingData({
+                  stage: parseInt(selectedStage),
+                  imu_data: data,
+                  control_data: commandData
+                });
+              }
+            }
+          } catch (error) {
+            console.error('Error handling IMU data:', error);
+          }
+        });
+        
+        socket.on('connect_error', (error) => {
+          console.error('IMU Socket.IO connection error:', error);
+          toast({
+            variant: "destructive",
+            title: "IMU Connection Error",
+            description: "Failed to connect to IMU data stream.",
+          });
+        });
+        
+        socket.on('disconnect', (reason) => {
+          console.log('IMU Socket.IO disconnected:', reason);
+        });
+        
+        socketRef.current = socket;
+      } catch (error) {
+        console.error('Failed to create Socket.IO connection:', error);
+      }
+    };
+
+    if (raspberryPiIP) {
+      connectToIMU();
+    }
+
+    return () => {
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+        socketRef.current = null;
+      }
+    };
+  }, [raspberryPiIP, isRecording, selectedStage, raspberryPiName]);
 
   const handleEmergencyStop = () => {
     toast({
@@ -309,14 +456,16 @@ export default function TeleoperationPanel() {
   const handleStartRecording = () => {
     setIsRecording(true);
     setIsRecordModalOpen(false);
+    console.log(`Now recording vehicle actions for Stage ${selectedStage}.`);
     toast({
       title: "Recording Started",
-      description: "Now recording vehicle actions.",
+      description: `Now recording vehicle actions for Stage ${selectedStage}.`,
     });
   };
 
   const handleStopRecording = () => {
     setIsRecording(false);
+    console.log("Recording stopped.");
     toast({
       title: "Recording Stopped",
       description: "Recording has been stopped.",
@@ -364,24 +513,26 @@ export default function TeleoperationPanel() {
             )}
           </Button>
 
-          <Button
-            variant="outline"
-            size="lg"
-            onClick={() => isRecording ? handleStopRecording() : setIsRecordModalOpen(true)}
-            className={isRecording ? "bg-red-500 hover:bg-red-600" : ""}
-          >
-            {isRecording ? (
-              <>
-                <Square className="mr-2 h-5 w-5" />
-                Stop Recording
-              </>
-            ) : (
-              <>
-                <Circle className="mr-2 h-5 w-5 fill-current" />
-                Start Recording
-              </>
-            )}
-          </Button>
+          {raspberryPiName === 'excavator' && (
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={() => isRecording ? handleStopRecording() : setIsRecordModalOpen(true)}
+              className={isRecording ? "bg-red-500 hover:bg-red-600" : ""}
+            >
+              {isRecording ? (
+                <>
+                  <Square className="mr-2 h-5 w-5" />
+                  Stop Recording
+                </>
+              ) : (
+                <>
+                  <Circle className="mr-2 h-5 w-5 fill-current" />
+                  Start Recording
+                </>
+              )}
+            </Button>
+          )}
         </div>
 
         {/* Side Panel */}
@@ -418,10 +569,28 @@ export default function TeleoperationPanel() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Start Recording</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to start recording the vehicle's actions?
+            <DialogDescription className="pt-3">
+              Select the stage and confirm to start recording the vehicle's actions.
             </DialogDescription>
           </DialogHeader>
+          
+          <div className="py-4">
+            <Select
+              value={selectedStage}
+              onValueChange={setSelectedStage}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Select Stage" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="1">Stage 1</SelectItem>
+                <SelectItem value="2">Stage 2</SelectItem>
+                <SelectItem value="3">Stage 3</SelectItem>
+                <SelectItem value="4">Stage 4</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsRecordModalOpen(false)}>
               Cancel

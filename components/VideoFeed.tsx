@@ -16,48 +16,6 @@ export function VideoFeed() {
   useEffect(() => {
     let isCurrentConnection = true; // Add flag to track current connection
 
-    // Connect to IMU Socket.IO
-    const connectToIMU = () => {
-      try {
-        const socketUrl = `http://${process.env.NEXT_PUBLIC_API_IP}/imu`;
-
-        console.log('Attempting to connect to Socket.IO:', socketUrl, piIP);
-        const socket = io(socketUrl, {
-          path: '/socket.io',
-          query: { raspberry_ip: piIP },
-          reconnection: true,
-          reconnectionDelay: 3000,
-          reconnectionAttempts: Infinity
-        });
-        
-        socket.on('connect', () => {
-          console.log('IMU Socket.IO connection established');
-        });
-        
-        socket.on('imu_data', (data) => {
-          try {
-            console.log('IMU data received:', data);
-          } catch (error) {
-            console.error('Error handling IMU data:', error);
-          }
-        });
-        
-        socket.on('connect_error', (error) => {
-          console.error('IMU Socket.IO connection error:', error);
-        });
-        
-        socket.on('disconnect', (reason) => {
-          console.log('IMU Socket.IO disconnected:', reason);
-        });
-        
-        socketRef.current = socket;
-      } catch (error) {
-        console.error('Failed to create Socket.IO connection:', error);
-      }
-    };
-    
-    connectToIMU();
-    
     const start = async () => {
       try {
         // Clean up any existing connection before starting a new one
