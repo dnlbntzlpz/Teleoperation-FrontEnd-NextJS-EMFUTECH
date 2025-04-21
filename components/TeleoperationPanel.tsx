@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { VideoFeed } from '@/components/VideoFeed';
 import { StatusPanel } from '@/components/StatusPanel';
 // import { CommandFeedback } from '@/components/CommandFeedback';
-import { AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, Circle, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { ConnectionProvider } from '@/context/ConnectionContext';
@@ -56,6 +56,8 @@ export default function TeleoperationPanel() {
   const [raspberryPiName, setRaspberryPiName] = useState<string | null>("bulldozer");
   const [raspberryPiIP, setRaspberryPiIP] = useState<string | null>("192.168.179.22");
   const [currentVelocity, setCurrentVelocity] = useState(0);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isRecordModalOpen, setIsRecordModalOpen] = useState(false);
 
   // Function to send joystick values to the endpoint
   const sendJoystickValues = async (values: { 
@@ -304,6 +306,23 @@ export default function TeleoperationPanel() {
     }
   };
 
+  const handleStartRecording = () => {
+    setIsRecording(true);
+    setIsRecordModalOpen(false);
+    toast({
+      title: "Recording Started",
+      description: "Now recording vehicle actions.",
+    });
+  };
+
+  const handleStopRecording = () => {
+    setIsRecording(false);
+    toast({
+      title: "Recording Stopped",
+      description: "Recording has been stopped.",
+    });
+  };
+
   return (
     <div className="relative h-screen bg-background text-foreground overflow-hidden">
       {/* Main Video Feed with HUD Overlay */}
@@ -344,6 +363,25 @@ export default function TeleoperationPanel() {
               </>
             )}
           </Button>
+
+          <Button
+            variant="outline"
+            size="lg"
+            onClick={() => isRecording ? handleStopRecording() : setIsRecordModalOpen(true)}
+            className={isRecording ? "bg-red-500 hover:bg-red-600" : ""}
+          >
+            {isRecording ? (
+              <>
+                <Square className="mr-2 h-5 w-5" />
+                Stop Recording
+              </>
+            ) : (
+              <>
+                <Circle className="mr-2 h-5 w-5 fill-current" />
+                Start Recording
+              </>
+            )}
+          </Button>
         </div>
 
         {/* Side Panel */}
@@ -370,6 +408,26 @@ export default function TeleoperationPanel() {
             </Button>
             <Button onClick={handleConfirmSelection}>
               Confirm
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Recording Modal */}
+      <Dialog open={isRecordModalOpen} onOpenChange={setIsRecordModalOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Start Recording</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to start recording the vehicle's actions?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsRecordModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleStartRecording}>
+              Start Recording
             </Button>
           </DialogFooter>
         </DialogContent>

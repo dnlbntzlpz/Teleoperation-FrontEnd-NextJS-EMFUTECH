@@ -21,9 +21,10 @@ export function VideoFeed() {
       try {
         const socketUrl = `http://${process.env.NEXT_PUBLIC_API_IP}/imu`;
 
-        console.log('Attempting to connect to Socket.IO:', socketUrl);
+        console.log('Attempting to connect to Socket.IO:', socketUrl, piIP);
         const socket = io(socketUrl, {
           path: '/socket.io',
+          query: { raspberry_ip: piIP },
           reconnection: true,
           reconnectionDelay: 3000,
           reconnectionAttempts: Infinity
