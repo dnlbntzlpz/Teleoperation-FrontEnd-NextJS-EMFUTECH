@@ -38,7 +38,6 @@ export function StatusPanel({ velocity }: StatusPanelProps) {
         });
 
         const data: LatencyResponse = await response.json();
-        console.log(data);
 
         if (data.successful && data.latency !== undefined) {
           setLatency(data.latency);
