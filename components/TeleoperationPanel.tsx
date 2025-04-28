@@ -22,6 +22,8 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { useRaspberryPi } from '@/context/RaspberryPiContext';
 import { io, Socket } from 'socket.io-client';
 
@@ -56,6 +58,11 @@ interface Command {
   right_pedal: number;
 }
 
+interface Action {
+  id: string;
+  name: string;
+}
+
 export default function TeleoperationPanel() {
   const [isUIVisible, setIsUIVisible] = useState(true);
   const [gamepadConnected, setGamepadConnected] = useState(false);
@@ -77,7 +84,10 @@ export default function TeleoperationPanel() {
     left_pedal: 0,
     right_pedal: 0
   });
-  const [selectedStage, setSelectedStage] = useState<string>("1");
+  const [availableActions, setAvailableActions] = useState<Action[]>([]);
+  const [selectedAction, setSelectedAction] = useState<string>("");
+  const [actionName, setActionName] = useState<string>("");
+  const [currentActionId, setCurrentActionId] = useState<string>("");
   const socketRef = useRef<Socket | null>(null);
   const isStationaryRef = useRef(true);
 
@@ -117,8 +127,42 @@ export default function TeleoperationPanel() {
     }
   };
 
+  const registerAction = async (actionName: string): Promise<string | null> => {
+    try {
+      const response = await fetch(`http://${process.env.NEXT_PUBLIC_API_IP}/database/movement/register`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          action_name: actionName
+        }),
+      });
+      
+      if (!response.ok) {
+        throw new Error('Failed to register action');
+      }
+      
+      const data = await response.json();
+      console.log("Action registered with ID:", data.id);
+      toast({
+        title: "Action Registered",
+        description: `Action "${actionName}" has been registered with ID: ${data.id}`,
+      });
+      return data.id;
+    } catch (error) {
+      console.error('Error registering action:', error);
+      toast({
+        variant: "destructive",
+        title: "Registration Error",
+        description: "Failed to register action with the server.",
+      });
+      return null;
+    }
+  };
+
   const sendRecordingData = async (data: {
-    stage: number;
+    action_id?: string;
     imu_data: {
       x: number;
       y: number;
@@ -141,11 +185,12 @@ export default function TeleoperationPanel() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          stage: selectedStage,
+          action_id: data.action_id,
           imu_data: data.imu_data,
           control_data: data.control_data,
         }),
       });
+      console.log("Data sent");
     } catch (error) {
       console.error('Error sending recording data:', error);
       toast({
@@ -155,6 +200,33 @@ export default function TeleoperationPanel() {
       });
     }
   }
+
+  // Fetch available actions
+  const fetchAvailableActions = async () => {
+    try {
+      const response = await fetch(`http://${process.env.NEXT_PUBLIC_API_IP}/database/movement/list`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+      
+      if (!response.ok) {
+        throw new Error('Failed to fetch available actions');
+      }
+      
+      const data = await response.json();
+      console.log(data);
+      setAvailableActions(data.data || []);
+    } catch (error) {
+      console.error('Error fetching available actions:', error);
+      toast({
+        variant: "destructive",
+        title: "Connection Error",
+        description: "Failed to fetch available actions from the server.",
+      });
+    }
+  };
 
   // Gamepad connection handler
   useEffect(() => {
@@ -354,19 +426,19 @@ export default function TeleoperationPanel() {
         
         socket.on('imu_data', async (data) => {
           try {
-            console.log(data);
             // console.log('IMU data received:', data);
-            if (isRecording && !!commandData) {
-              console.log(isStationaryRef.current);
-              if (!isStationaryRef.current) {
-                console.log("Recording data");
-                // Only record data when there is movement
-                await sendRecordingData({
-                  stage: parseInt(selectedStage),
-                  imu_data: data,
-                  control_data: commandData
-                });
-              }
+            if (isRecording && !!commandData && currentActionId) {
+              console.log("Recording data");
+              // Only record data when there is movement
+              await sendRecordingData({
+                action_id: currentActionId,
+                imu_data: data,
+                control_data: commandData
+              });
+              // console.log(isStationaryRef.current);
+              // if (!isStationaryRef.current) {
+
+              // }
             }
           } catch (error) {
             console.error('Error handling IMU data:', error);
@@ -402,7 +474,14 @@ export default function TeleoperationPanel() {
         socketRef.current = null;
       }
     };
-  }, [raspberryPiIP, isRecording, selectedStage, raspberryPiName]);
+  }, [raspberryPiIP, isRecording, currentActionId, raspberryPiName]);
+
+  // Fetch available actions when component mounts or when raspberryPiIP changes
+  useEffect(() => {
+    if (raspberryPiIP && raspberryPiName === 'excavator') {
+      fetchAvailableActions();
+    }
+  }, [raspberryPiIP, raspberryPiName]);
 
   const handleEmergencyStop = () => {
     toast({
@@ -453,14 +532,94 @@ export default function TeleoperationPanel() {
     }
   };
 
-  const handleStartRecording = () => {
-    setIsRecording(true);
-    setIsRecordModalOpen(false);
-    console.log(`Now recording vehicle actions for Stage ${selectedStage}.`);
-    toast({
-      title: "Recording Started",
-      description: `Now recording vehicle actions for Stage ${selectedStage}.`,
-    });
+  const findActionByName = async (actionName: string): Promise<string | null> => {
+    try {
+      const response = await fetch(`http://${process.env.NEXT_PUBLIC_API_IP}/database/movement/find?action_name=${actionName}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        }
+      });
+      
+      if (!response.ok) {
+        throw new Error('Failed to search for action');
+      }
+      
+      const data = await response.json();
+
+      if (data.successful) {
+        console.log("Found existing action with ID:", data.data.id);
+        toast({
+          title: "Action Found",
+          description: `Found existing action "${actionName}" with ID: ${data.id}`,
+        });
+        return data.data.id;
+      }
+      
+      return null; // No existing action found
+    } catch (error) {
+      console.error('Error searching for action:', error);
+      toast({
+        variant: "destructive",
+        title: "Search Error",
+        description: "Failed to search for existing action on the server.",
+      });
+      return null;
+    }
+  };
+
+  const handleStartRecording = async () => {
+    if (!actionName.trim()) {
+      toast({
+        variant: "destructive",
+        title: "Action Name Required",
+        description: "Please enter a name for the action before recording.",
+      });
+      return;
+    }
+    
+    // If we're using an existing action from the dropdown
+    if (selectedAction) {
+      setCurrentActionId(selectedAction);
+      setIsRecording(true);
+      setIsRecordModalOpen(false);
+      console.log(`Now recording existing action "${selectedAction}"`);
+      toast({
+        title: "Recording Started",
+        description: `Now recording action with ID: ${selectedAction}`,
+      });
+      return;
+    }
+    
+    // Check if action with this name already exists
+    const existingActionId = await findActionByName(actionName);
+    
+    if (existingActionId) {
+      // Action already exists, use that ID
+      setCurrentActionId(existingActionId);
+      setIsRecording(true);
+      setIsRecordModalOpen(false);
+      console.log(`Now recording existing action "${actionName}" with ID: ${existingActionId}`);
+      toast({
+        title: "Recording Started",
+        description: `Now recording existing action "${actionName}"`,
+      });
+      return;
+    }
+    
+    // Register new action since it doesn't exist
+    const newActionId = await registerAction(actionName);
+    
+    if (newActionId) {
+      setCurrentActionId(newActionId);
+      setIsRecording(true);
+      setIsRecordModalOpen(false);
+      console.log(`Now recording new action "${actionName}" with ID: ${newActionId}`);
+      toast({
+        title: "Recording Started",
+        description: `Now recording new action "${actionName}"`,
+      });
+    }
   };
 
   const handleStopRecording = () => {
@@ -468,8 +627,12 @@ export default function TeleoperationPanel() {
     console.log("Recording stopped.");
     toast({
       title: "Recording Stopped",
-      description: "Recording has been stopped.",
+      description: `Recording has been stopped.`,
     });
+    setActionName(""); // Reset action name after recording
+    setSelectedAction(""); // Reset selected action
+    setCurrentActionId(""); // Reset current action ID
+    fetchAvailableActions(); // Refresh the action list after recording
   };
 
   return (
@@ -517,7 +680,33 @@ export default function TeleoperationPanel() {
             <Button
               variant="outline"
               size="lg"
-              onClick={() => isRecording ? handleStopRecording() : setIsRecordModalOpen(true)}
+              onClick={async () => {
+                if (isRecording) {
+                  handleStopRecording();
+                } else {
+                  try {
+                    console.log("Entré");
+                    // Show loading toast
+                    toast({
+                      title: "Loading Actions",
+                      description: "Fetching available actions...",
+                    });
+                    
+                    // Fetch actions and wait for it to complete
+                    await fetchAvailableActions();
+                    
+                    // Only open modal after fetch is complete
+                    setIsRecordModalOpen(true);
+                  } catch (error) {
+                    console.error("Error fetching actions:", error);
+                    toast({
+                      variant: "destructive",
+                      title: "Error",
+                      description: "Failed to load available actions.",
+                    });
+                  }
+                }
+              }}
               className={isRecording ? "bg-red-500 hover:bg-red-600" : ""}
             >
               {isRecording ? (
@@ -570,25 +759,67 @@ export default function TeleoperationPanel() {
           <DialogHeader>
             <DialogTitle>Start Recording</DialogTitle>
             <DialogDescription className="pt-3">
-              Select the stage and confirm to start recording the vehicle's actions.
+              Create a new action or select an existing one to record.
             </DialogDescription>
           </DialogHeader>
           
-          <div className="py-4">
-            <Select
-              value={selectedStage}
-              onValueChange={setSelectedStage}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select Stage" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="1">Stage 1</SelectItem>
-                <SelectItem value="2">Stage 2</SelectItem>
-                <SelectItem value="3">Stage 3</SelectItem>
-                <SelectItem value="4">Stage 4</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="py-4 space-y-4">
+            <div className="space-y-2">
+              <div className="flex items-center space-x-2">
+                <Label htmlFor="action-name">Action Name</Label>
+                <span className="text-xs text-muted-foreground">(Create new action)</span>
+              </div>
+              <Input 
+                id="action-name" 
+                placeholder="Enter action name" 
+                value={actionName}
+                onChange={(e) => {
+                  setActionName(e.target.value);
+                  // Clear selected action when typing a new name
+                  if (e.target.value && selectedAction) {
+                    setSelectedAction("");
+                  }
+                }}
+                disabled={!!selectedAction}
+              />
+            </div>
+            
+            {availableActions.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center space-x-2">
+                  <Label htmlFor="action-select">Available Actions</Label>
+                  <span className="text-xs text-muted-foreground">(Select existing action)</span>
+                </div>
+                <Select
+                  value={selectedAction}
+                  onValueChange={(value) => {
+                    setSelectedAction(value);
+                    // Prefill the action name when selecting an existing action
+                    if (value) {
+                      const action = availableActions.find(a => a.id === value);
+                      if (action) {
+                        setActionName(action.name);
+                      }
+                    } else {
+                      // Clear action name if selection is cleared
+                      setActionName("");
+                    }
+                  }}
+                  disabled={!!actionName && !selectedAction}
+                >
+                  <SelectTrigger id="action-select">
+                    <SelectValue placeholder="Select Existing Action" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableActions.map((action) => (
+                      <SelectItem key={action.id} value={action.id}>
+                        {action.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
 
           <DialogFooter>
