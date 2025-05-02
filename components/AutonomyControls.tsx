@@ -25,22 +25,31 @@ export function AutonomyControls() {
     if (points.length >= 2) return;
 
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const centerX = rect.width / 2;
+    const centerY = rect.height / 2;
+    
+    // Calculate angle from center to click point
+    const clickX = e.clientX - rect.left;
+    const clickY = e.clientY - rect.top;
+    const angle = Math.atan2(clickY - centerY, clickX - centerX);
+    
+    // Fixed distance from center (you can adjust this value)
+    const fixedDistance = Math.min(rect.width, rect.height) * 0.3; // 30% of the smaller dimension
+    
+    // Calculate normalized point position
+    const normalizedX = centerX + Math.cos(angle) * fixedDistance;
+    const normalizedY = centerY + Math.sin(angle) * fixedDistance;
 
-    const newPoints = [...points, { x, y }];
+    const newPoints = [...points, { x: normalizedX, y: normalizedY }];
     setPoints(newPoints);
 
     if (newPoints.length === 2) {
-      const centerX = rect.width / 2;
-      const centerY = rect.height / 2;
       const angle = calculateAngleBetweenLines(
         { x: centerX, y: centerY },
         newPoints[0],
         newPoints[1]
       );
       setAngle(angle);
-      // Store reference dimensions when points are set
       setReferenceDimensions({
         width: rect.width,
         height: rect.height
@@ -76,14 +85,20 @@ export function AutonomyControls() {
     if (!containerRef.current || !referenceDimensions) return points;
     
     const currentRect = containerRef.current.getBoundingClientRect();
+    const currentFixedDistance = Math.min(currentRect.width, currentRect.height) * 0.3;
+    const originalFixedDistance = Math.min(referenceDimensions.width, referenceDimensions.height) * 0.3;
     
-    const scaleX = currentRect.width / referenceDimensions.width;
-    const scaleY = currentRect.height / referenceDimensions.height;
-    
-    return points.map(point => ({
-      x: point.x * scaleX,
-      y: point.y * scaleY
-    }));
+    return points.map(point => {
+      const originalAngle = Math.atan2(
+        point.y - referenceDimensions.height / 2,
+        point.x - referenceDimensions.width / 2
+      );
+      
+      return {
+        x: currentRect.width / 2 + Math.cos(originalAngle) * currentFixedDistance,
+        y: currentRect.height / 2 + Math.sin(originalAngle) * currentFixedDistance
+      };
+    });
   };
 
   const renderLines = (containerRef: React.RefObject<HTMLDivElement>) => {
@@ -92,6 +107,9 @@ export function AutonomyControls() {
     const centerX = rect.width / 2;
     const centerY = rect.height / 2;
     const scaledPoints = getScaledPoints(containerRef);
+    
+    // Fixed line length (you can adjust this value)
+    const fixedLength = Math.min(rect.width, rect.height) * 0.3; // 30% of the smaller dimension
 
     return scaledPoints.map((point, index) => (
       <div
@@ -100,10 +118,7 @@ export function AutonomyControls() {
         style={{
           left: centerX,
           top: centerY,
-          width: Math.sqrt(
-            Math.pow(point.x - centerX, 2) +
-            Math.pow(point.y - centerY, 2)
-          ),
+          width: fixedLength,
           transform: `rotate(${Math.atan2(point.y - centerY, point.x - centerX) * (180 / Math.PI)}deg)`,
         }}
       />
