@@ -1,0 +1,238 @@
+"use client";
+
+import { useState, useRef } from 'react';
+import { FaTruck } from 'react-icons/fa';
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+interface ReferenceDimensions {
+  width: number;
+  height: number;
+}
+
+export function AutonomyControls() {
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [points, setPoints] = useState<Point[]>([]);
+  const [angle, setAngle] = useState<number | null>(null);
+  const [referenceDimensions, setReferenceDimensions] = useState<ReferenceDimensions | null>(null);
+  const mapRef = useRef<HTMLDivElement>(null);
+  const mainMapRef = useRef<HTMLDivElement>(null);
+
+  const handleMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (points.length >= 2) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    const newPoints = [...points, { x, y }];
+    setPoints(newPoints);
+
+    if (newPoints.length === 2) {
+      const centerX = rect.width / 2;
+      const centerY = rect.height / 2;
+      const angle = calculateAngleBetweenLines(
+        { x: centerX, y: centerY },
+        newPoints[0],
+        newPoints[1]
+      );
+      setAngle(angle);
+      // Store reference dimensions when points are set
+      setReferenceDimensions({
+        width: rect.width,
+        height: rect.height
+      });
+    }
+  };
+
+  const calculateAngleBetweenLines = (center: Point, point1: Point, point2: Point): number => {
+    // Calculate angles relative to center
+    const angle1 = Math.atan2(point1.y - center.y, point1.x - center.x);
+    const angle2 = Math.atan2(point2.y - center.y, point2.x - center.x);
+    
+    // Calculate angle from first line to second line (counterclockwise)
+    let angle = (angle1 - angle2) * (180 / Math.PI);
+    
+    // Ensure angle is positive and in the range [0, 360]
+    if (angle < 0) {
+      angle += 360;
+    }
+    
+    return angle;
+  };
+
+  const resetPoints = () => {
+    setPoints([]);
+    setAngle(null);
+    setReferenceDimensions(null);
+  };
+
+  const getScaledPoints = (containerRef: React.RefObject<HTMLDivElement>) => {
+    if (!containerRef.current || !referenceDimensions) return points;
+    
+    const currentRect = containerRef.current.getBoundingClientRect();
+    
+    const scaleX = currentRect.width / referenceDimensions.width;
+    const scaleY = currentRect.height / referenceDimensions.height;
+    
+    return points.map(point => ({
+      x: point.x * scaleX,
+      y: point.y * scaleY
+    }));
+  };
+
+  const renderLines = (containerRef: React.RefObject<HTMLDivElement>) => {
+    if (!containerRef.current || !referenceDimensions) return null;
+    const rect = containerRef.current.getBoundingClientRect();
+    const centerX = rect.width / 2;
+    const centerY = rect.height / 2;
+    const scaledPoints = getScaledPoints(containerRef);
+
+    return scaledPoints.map((point, index) => (
+      <div
+        key={`line-${index}`}
+        className="absolute h-1 bg-blue-500 transform origin-left"
+        style={{
+          left: centerX,
+          top: centerY,
+          width: Math.sqrt(
+            Math.pow(point.x - centerX, 2) +
+            Math.pow(point.y - centerY, 2)
+          ),
+          transform: `rotate(${Math.atan2(point.y - centerY, point.x - centerX) * (180 / Math.PI)}deg)`,
+        }}
+      />
+    ));
+  };
+
+  const renderAngleArc = (containerRef: React.RefObject<HTMLDivElement>) => {
+    if (!containerRef.current || points.length < 2) return null;
+    const rect = containerRef.current.getBoundingClientRect();
+    const centerX = rect.width / 2;
+    const centerY = rect.height / 2;
+    const radius = 80; // Increased from 40 to 80
+    const scaledPoints = getScaledPoints(containerRef);
+    
+    const startAngle = Math.atan2(scaledPoints[0].y - centerY, scaledPoints[0].x - centerX);
+    const endAngle = Math.atan2(scaledPoints[1].y - centerY, scaledPoints[1].x - centerX);
+    
+    return (
+      <div
+        className="absolute"
+        style={{
+          left: centerX,
+          top: centerY,
+          width: radius * 2,
+          height: radius * 2,
+          transform: `translate(-${radius}px, -${radius}px)`,
+        }}
+      >
+        <svg width={radius * 2} height={radius * 2}>
+          <path
+            d={`M ${radius},${radius}
+                L ${radius + radius * Math.cos(startAngle)},${radius + radius * Math.sin(startAngle)}
+                A ${radius},${radius} 0 ${angle! > 180 ? 1 : 0},1 
+                ${radius + radius * Math.cos(endAngle)},${radius + radius * Math.sin(endAngle)}
+                Z`}
+            fill="rgba(59, 130, 246, 0.2)" // Light blue with transparency
+            stroke="#3B82F6"
+            strokeWidth="2"
+          />
+        </svg>
+      </div>
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Main Map */}
+      <div 
+        ref={mainMapRef}
+        className="relative w-full h-64 bg-gray-200 rounded-lg cursor-pointer"
+        onClick={() => setIsModalOpen(true)}
+      >
+        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2">
+          <FaTruck className="text-4xl text-blue-600" />
+        </div>
+        {/* Points on Main Map */}
+        {getScaledPoints(mainMapRef).map((point, index) => (
+          <div
+            key={`main-point-${index}`}
+            className="absolute w-4 h-4 bg-red-500 rounded-full transform -translate-x-1/2 -translate-y-1/2"
+            style={{ left: point.x, top: point.y }}
+          />
+        ))}
+        {/* Lines on Main Map */}
+        {renderLines(mainMapRef)}
+        {/* Angle Display on Main Map */}
+        {angle !== null && (
+          <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 bg-white p-3 rounded-lg shadow-lg">
+            <p className="text-lg font-semibold text-center">
+              Angle: {angle.toFixed(2)}°
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white p-6 rounded-lg w-3/4 h-3/4 relative">
+            <button 
+              className="absolute top-4 right-4 text-gray-500 hover:text-gray-700"
+              onClick={() => {
+                setIsModalOpen(false);
+              }}
+            >
+              ✕
+            </button>
+            
+            <div 
+              ref={mapRef}
+              className="w-full h-full bg-gray-200 rounded-lg relative"
+              onClick={handleMapClick}
+            >
+              {/* Excavator Icon */}
+              <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2">
+                <FaTruck className="text-6xl text-blue-600" />
+              </div>
+
+              {/* Points */}
+              {points.map((point, index) => (
+                <div
+                  key={index}
+                  className="absolute w-4 h-4 bg-red-500 rounded-full transform -translate-x-1/2 -translate-y-1/2"
+                  style={{ left: point.x, top: point.y }}
+                />
+              ))}
+
+              {/* Lines from center to points */}
+              {renderLines(mapRef)}
+
+              {/* Angle Arc */}
+              {renderAngleArc(mapRef)}
+            </div>
+
+            {/* Angle Display */}
+            {angle !== null && (
+              <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 bg-white p-4 rounded-lg shadow-lg">
+                <p className="text-lg font-semibold text-center">
+                  Angle: {angle.toFixed(2)}°
+                </p>
+                <button
+                  className="mt-2 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 w-full"
+                  onClick={resetPoints}
+                >
+                  Reset Points
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

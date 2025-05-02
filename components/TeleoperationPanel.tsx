@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { VideoFeed } from '@/components/VideoFeed';
 import { StatusPanel } from '@/components/StatusPanel';
-// import { CommandFeedback } from '@/components/CommandFeedback';
+import { AutonomyControls } from './AutonomyControls';
 import { Eye, EyeOff, Circle, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
@@ -728,7 +728,7 @@ export default function TeleoperationPanel() {
         {isUIVisible && (
           <div className="grid gap-y-4">
             <StatusPanel velocity={Math.round(currentVelocity * 100) / 100} />
-            {/* <CommandFeedback /> */}
+            <AutonomyControls />
           </div>
         )}
       </div>
