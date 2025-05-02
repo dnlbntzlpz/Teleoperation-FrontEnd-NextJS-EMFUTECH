@@ -53,11 +53,13 @@ export function AutonomyControls() {
     const angle1 = Math.atan2(point1.y - center.y, point1.x - center.x);
     const angle2 = Math.atan2(point2.y - center.y, point2.x - center.x);
     
-    // Calculate angle from first line to second line (counterclockwise)
-    let angle = (angle1 - angle2) * (180 / Math.PI);
+    // Calculate angle difference
+    let angle = (angle2 - angle1) * (180 / Math.PI);
     
-    // Ensure angle is positive and in the range [0, 360]
-    if (angle < 0) {
+    // Normalize angle to be between -180 and 180
+    if (angle > 180) {
+      angle -= 360;
+    } else if (angle < -180) {
       angle += 360;
     }
     
@@ -113,11 +115,14 @@ export function AutonomyControls() {
     const rect = containerRef.current.getBoundingClientRect();
     const centerX = rect.width / 2;
     const centerY = rect.height / 2;
-    const radius = 80; // Increased from 40 to 80
+    const radius = 80;
     const scaledPoints = getScaledPoints(containerRef);
     
     const startAngle = Math.atan2(scaledPoints[0].y - centerY, scaledPoints[0].x - centerX);
     const endAngle = Math.atan2(scaledPoints[1].y - centerY, scaledPoints[1].x - centerX);
+    
+    // Determine if we're going clockwise or counterclockwise
+    const isClockwise = angle! < 0;
     
     return (
       <div
@@ -134,12 +139,24 @@ export function AutonomyControls() {
           <path
             d={`M ${radius},${radius}
                 L ${radius + radius * Math.cos(startAngle)},${radius + radius * Math.sin(startAngle)}
-                A ${radius},${radius} 0 ${angle! > 180 ? 1 : 0},1 
+                A ${radius},${radius} 0 ${Math.abs(angle!) > 180 ? 1 : 0},${isClockwise ? 1 : 0}
                 ${radius + radius * Math.cos(endAngle)},${radius + radius * Math.sin(endAngle)}
                 Z`}
-            fill="rgba(59, 130, 246, 0.2)" // Light blue with transparency
+            fill="rgba(59, 130, 246, 0.2)"
             stroke="#3B82F6"
             strokeWidth="2"
+          />
+          {/* Add direction arrow */}
+          <path
+            d={`M ${radius + radius * 0.7 * Math.cos((startAngle + endAngle) / 2)},
+                ${radius + radius * 0.7 * Math.sin((startAngle + endAngle) / 2)}
+                l ${isClockwise ? -8 : 8},4
+                l 0,-8
+                z`}
+            fill="#3B82F6"
+            transform={`rotate(${isClockwise ? 90 : -90}, 
+              ${radius + radius * 0.7 * Math.cos((startAngle + endAngle) / 2)},
+              ${radius + radius * 0.7 * Math.sin((startAngle + endAngle) / 2)})`}
           />
         </svg>
       </div>
