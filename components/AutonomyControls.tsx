@@ -53,8 +53,8 @@ export function AutonomyControls() {
     const angle1 = Math.atan2(point1.y - center.y, point1.x - center.x);
     const angle2 = Math.atan2(point2.y - center.y, point2.x - center.x);
     
-    // Calculate angle difference
-    let angle = (angle2 - angle1) * (180 / Math.PI);
+    // Calculate angle difference (swap angle1 and angle2)
+    let angle = (angle1 - angle2) * (180 / Math.PI);
     
     // Normalize angle to be between -180 and 180
     if (angle > 180) {
@@ -122,7 +122,7 @@ export function AutonomyControls() {
     const endAngle = Math.atan2(scaledPoints[1].y - centerY, scaledPoints[1].x - centerX);
     
     // Determine if we're going clockwise or counterclockwise
-    const isClockwise = angle! < 0;
+    const isClockwise = angle! > 0;
     
     return (
       <div
@@ -139,7 +139,7 @@ export function AutonomyControls() {
           <path
             d={`M ${radius},${radius}
                 L ${radius + radius * Math.cos(startAngle)},${radius + radius * Math.sin(startAngle)}
-                A ${radius},${radius} 0 ${Math.abs(angle!) > 180 ? 1 : 0},${isClockwise ? 1 : 0}
+                A ${radius},${radius} 0 ${Math.abs(angle!) > 180 ? 1 : 0},${isClockwise ? 0 : 1}
                 ${radius + radius * Math.cos(endAngle)},${radius + radius * Math.sin(endAngle)}
                 Z`}
             fill="rgba(59, 130, 246, 0.2)"
@@ -150,11 +150,11 @@ export function AutonomyControls() {
           <path
             d={`M ${radius + radius * 0.7 * Math.cos((startAngle + endAngle) / 2)},
                 ${radius + radius * 0.7 * Math.sin((startAngle + endAngle) / 2)}
-                l ${isClockwise ? -8 : 8},4
+                l ${isClockwise ? 8 : -8},4
                 l 0,-8
                 z`}
             fill="#3B82F6"
-            transform={`rotate(${isClockwise ? 90 : -90}, 
+            transform={`rotate(${isClockwise ? -90 : 90}, 
               ${radius + radius * 0.7 * Math.cos((startAngle + endAngle) / 2)},
               ${radius + radius * 0.7 * Math.sin((startAngle + endAngle) / 2)})`}
           />
