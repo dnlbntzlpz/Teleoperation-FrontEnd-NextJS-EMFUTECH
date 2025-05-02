@@ -193,7 +193,9 @@ export function AutonomyControls() {
         {getScaledPoints(mainMapRef).map((point, index) => (
           <div
             key={`main-point-${index}`}
-            className="absolute w-4 h-4 bg-red-500 rounded-full transform -translate-x-1/2 -translate-y-1/2"
+            className={`absolute w-4 h-4 rounded-full transform -translate-x-1/2 -translate-y-1/2 ${
+              index === 0 ? 'bg-green-500' : 'bg-red-500'
+            }`}
             style={{ left: point.x, top: point.y }}
           />
         ))}
@@ -209,12 +211,28 @@ export function AutonomyControls() {
         )}
       </div>
 
+      {/* New Action Button */}
+      <button
+        className={`w-full px-4 py-2 text-white rounded-lg transition-colors ${
+          angle !== null 
+            ? 'bg-blue-500 hover:bg-blue-600' 
+            : 'bg-gray-400 cursor-not-allowed'
+        }`}
+        onClick={() => {
+          // Add your action here
+          console.log("Action button clicked");
+        }}
+        disabled={angle === null}
+      >
+        Execute Action
+      </button>
+
       {/* Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white p-6 rounded-lg w-3/4 h-3/4 relative">
             <button 
-              className="absolute top-4 right-4 text-gray-500 hover:text-gray-700"
+              className="absolute top-4 right-4 text-gray-500 hover:text-gray-700 z-50"
               onClick={() => {
                 setIsModalOpen(false);
               }}
@@ -236,9 +254,15 @@ export function AutonomyControls() {
               {points.map((point, index) => (
                 <div
                   key={index}
-                  className="absolute w-4 h-4 bg-red-500 rounded-full transform -translate-x-1/2 -translate-y-1/2"
+                  className={`absolute w-4 h-4 rounded-full transform -translate-x-1/2 -translate-y-1/2 flex items-center justify-center ${
+                    index === 0 ? 'bg-green-500' : 'bg-red-500'
+                  }`}
                   style={{ left: point.x, top: point.y }}
-                />
+                >
+                  <span className="absolute -bottom-6 text-sm font-semibold whitespace-nowrap">
+                    {index === 0 ? 'Dig Line' : 'Dump Line'}
+                  </span>
+                </div>
               ))}
 
               {/* Lines from center to points */}
