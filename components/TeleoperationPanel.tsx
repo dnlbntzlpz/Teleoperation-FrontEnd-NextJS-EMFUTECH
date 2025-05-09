@@ -44,7 +44,7 @@ const PI_CONFIG: PiConfig[] = [
   {
     id: 'excavator',
     name: 'excavator',
-    ip: '192.168.179.21',
+    ip: '192.168.179.24',
   },
 ];
 
@@ -84,12 +84,14 @@ export default function TeleoperationPanel() {
     left_pedal: 0,
     right_pedal: 0
   });
+  const commandDataRef = useRef<Command>(commandData);
   const [availableActions, setAvailableActions] = useState<Action[]>([]);
   const [selectedAction, setSelectedAction] = useState<string>("");
   const [actionName, setActionName] = useState<string>("");
   const [currentActionId, setCurrentActionId] = useState<string>("");
   const socketRef = useRef<Socket | null>(null);
   const isStationaryRef = useRef(true);
+  const [isExecutingAction, setIsExecutingAction] = useState(false);
 
   
 
@@ -304,7 +306,7 @@ export default function TeleoperationPanel() {
           setCurrentVelocity(calculatedVelocity);
 
           // Only send if we still have the same IP we started with
-          if (isPolling && raspberryPiIP) {
+          if (isPolling && raspberryPiIP && !isExecutingAction) {
             await sendJoystickValues({
               vehicle: 'bulldozer',
               arm_direction, 
@@ -340,7 +342,7 @@ export default function TeleoperationPanel() {
             const x = joystick_left.axes[0];
             const y = joystick_left.axes[1];
             arm_axis_2 = (y < -0.3) ? 'up' : (y > 0.3 ? 'down' : 'stop');
-            rotation = (x < -0.3) ? 'left' : (x > 0.3 ? 'right' : 'stop');
+            rotation = (x < -0.9) ? 'left' : (x > 0.9 ? 'right' : 'stop');
           }
 
           if (joystick_right) {
@@ -426,19 +428,14 @@ export default function TeleoperationPanel() {
         
         socket.on('imu_data', async (data) => {
           try {
-            // console.log('IMU data received:', data);
-            if (isRecording && !!commandData && currentActionId) {
-              console.log("Recording data");
-              // Only record data when there is movement
+            // console.log("IMU data received:", data);
+            // Always use the latest command data
+            if (isRecording) {
               await sendRecordingData({
                 action_id: currentActionId,
                 imu_data: data,
-                control_data: commandData
+                control_data: { ...commandDataRef.current }
               });
-              // console.log(isStationaryRef.current);
-              // if (!isStationaryRef.current) {
-
-              // }
             }
           } catch (error) {
             console.error('Error handling IMU data:', error);
@@ -482,6 +479,11 @@ export default function TeleoperationPanel() {
       fetchAvailableActions();
     }
   }, [raspberryPiIP, raspberryPiName]);
+
+  // Keep commandDataRef in sync with commandData
+  useEffect(() => {
+    commandDataRef.current = commandData;
+  }, [commandData]);
 
   const handleEmergencyStop = () => {
     toast({
@@ -685,7 +687,6 @@ export default function TeleoperationPanel() {
                   handleStopRecording();
                 } else {
                   try {
-                    console.log("Entré");
                     // Show loading toast
                     toast({
                       title: "Loading Actions",
@@ -728,7 +729,12 @@ export default function TeleoperationPanel() {
         {isUIVisible && (
           <div className="grid gap-y-4">
             <StatusPanel velocity={Math.round(currentVelocity * 100) / 100} />
-            <AutonomyControls />
+            {raspberryPiName === "excavator" && (
+              <AutonomyControls
+                isExecutingAction={isExecutingAction}
+                setIsExecutingAction={setIsExecutingAction}
+              />
+            )}
           </div>
         )}
       </div>
