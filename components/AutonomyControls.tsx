@@ -13,7 +13,7 @@ interface ReferenceDimensions {
   height: number;
 }
 
-async function executeAction(angle: number, first_pin: number) {
+async function executeAction(angle: number, first_pin: number, repetitions: number) {
     try {
         const response = await fetch("http://192.168.179.17:8080/models/action", {
             method: "POST",
@@ -23,7 +23,8 @@ async function executeAction(angle: number, first_pin: number) {
             body: JSON.stringify({
                 angle: angle,
                 first_point: first_pin,
-                raspberry_ip: "192.168.179.24"
+                raspberry_ip: "192.168.179.24",
+                repetitions: repetitions
             })
         });
         if (!response.ok) {
@@ -50,6 +51,8 @@ export function AutonomyControls({ isExecutingAction, setIsExecutingAction }: Au
     const [modalPointAngles, setModalPointAngles] = useState<number[]>([]);
     const mapRef = useRef<HTMLDivElement>(null);
     const mainMapRef = useRef<HTMLDivElement>(null);
+    const [isMovementsModalOpen, setIsMovementsModalOpen] = useState(false);
+    const [numberOfMovements, setNumberOfMovements] = useState(1);
 
     useEffect(() => {
         if (isModalOpen && mapRef.current) {
@@ -302,11 +305,9 @@ export function AutonomyControls({ isExecutingAction, setIsExecutingAction }: Au
                 ? 'bg-blue-500 hover:bg-blue-600' 
                 : 'bg-gray-400 cursor-not-allowed'
             }`}
-            onClick={async () => {
+            onClick={() => {
                 if (angle !== null && !isExecutingAction) {
-                    setIsExecutingAction(true);
-                    await executeAction(angle, modalPointAngles[0]);
-                    setIsExecutingAction(false);
+                    setIsMovementsModalOpen(true);
                 }
             }}
             disabled={angle === null || isExecutingAction}
@@ -322,6 +323,53 @@ export function AutonomyControls({ isExecutingAction, setIsExecutingAction }: Au
                 "Execute Action"
             )}
         </button>
+
+        {/* Movements Modal */}
+        {isMovementsModalOpen && (
+            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                <div className="bg-white p-6 rounded-lg w-96">
+                    <h2 className="text-xl font-semibold mb-4">Number of Movements</h2>
+                    <div className="flex items-center gap-4 mb-6">
+                        <button
+                            className="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300"
+                            onClick={() => setNumberOfMovements(Math.max(1, numberOfMovements - 1))}
+                        >
+                            -
+                        </button>
+                        <span className="text-2xl font-bold">{numberOfMovements}</span>
+                        <button
+                            className="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300"
+                            onClick={() => setNumberOfMovements(numberOfMovements + 1)}
+                        >
+                            +
+                        </button>
+                    </div>
+                    <div className="flex gap-2">
+                        <button
+                            className="flex-1 px-4 py-2 bg-gray-200 rounded hover:bg-gray-300"
+                            onClick={() => setIsMovementsModalOpen(false)}
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            className="flex-1 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+                            onClick={async () => {
+                                setIsMovementsModalOpen(false);
+                                setIsExecutingAction(true);
+                                // Execute the action the specified number of times
+                                await executeAction(angle!, modalPointAngles[0], numberOfMovements);
+                                // for (let i = 0; i < numberOfMovements; i++) {
+                                //     await executeAction(angle!, modalPointAngles[0]);
+                                // }
+                                setIsExecutingAction(false);
+                            }}
+                        >
+                            Execute
+                        </button>
+                    </div>
+                </div>
+            </div>
+        )}
 
         {/* Modal */}
         {isModalOpen && (
